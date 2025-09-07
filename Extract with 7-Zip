@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Minimal Nautilus script: extract .7z with upstream 7-Zip (7zz)
+# Behavior: extracts into the archive's directory using native paths.
+
+command -v 7zz >/dev/null 2>&1 || { echo "7zz not found; install '7zip'."; exit 1; }
+
+# Collect selections: prefer NAUTILUS_SCRIPT_SELECTED_FILE_PATHS, then ARGS, then URIs.
+declare -a SELECTIONS=()
+
+abs() {
+  python3 - <<'PY' "$1"
+import os,sys
+p=sys.argv[1]
+print(p if os.path.isabs(p) else os.path.abspath(p))
+PY
+}
+
+if [ -n "${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS:-}" ]; then
+  while IFS= read -r p; do
+    [ -n "$p" ] && SELECTIONS+=("$(abs "$p")")
+  done <<< "$NAUTILUS_SCRIPT_SELECTED_FILE_PATHS"
+elif [ "$#" -gt 0 ]; then
+  for a in "$@"; do
+    SELECTIONS+=("$(abs "$a")")
+  done
+elif [ -n "${NAUTILUS_SCRIPT_SELECTED_URIS:-}" ]; then
+  while IFS= read -r uri; do
+    [[ -z "$uri" || "$uri" != file://* ]] && continue
+    python3 - "$uri" <<'PY'
+import sys, urllib.parse
+u = sys.argv[1][7:]
+print(urllib.parse.unquote(u))
+PY
+  done | while IFS= read -r p; do
+    [ -n "$p" ] && SELECTIONS+=("$p")
+  done
+fi
+
+[ "${#SELECTIONS[@]}" -gt 0 ] || { echo "No files selected."; exit 1; }
+
+for f in "${SELECTIONS[@]}"; do
+  [ -f "$f" ] || { echo "Skipping non-file: $f" >&2; continue; }
+  dir="$(dirname "$f")"
+  base="$(basename "$f")"
+  ( cd "$dir" && 7zz x -y "$base" )
+done
+
