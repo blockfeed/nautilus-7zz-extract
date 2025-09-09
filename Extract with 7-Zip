@@ -2,11 +2,37 @@
 set -euo pipefail
 
 # Minimal Nautilus script: extract .7z with upstream 7-Zip (7zz)
-# Behavior: extracts into the archive's directory using native paths.
+# - Extracts into the archive's directory using native paths.
+# - On failure, shows a GNOME notification (notify-send). Falls back to zenity/STDERR if unavailable.
 
-command -v 7zz >/dev/null 2>&1 || { echo "7zz not found; install '7zip'."; exit 1; }
+notify() {
+  local title="$1"; local body="${2:-}"
+  if command -v notify-send >/dev/null 2>&1; then
+    if [ -n "$body" ]; then
+      notify-send --app-name="Extract with 7-Zip" "$title" "$body" || true
+    else
+      notify-send --app-name="Extract with 7-Zip" "$title" || true
+    fi
+  elif command -v zenity >/dev/null 2>&1; then
+    if [ -n "$body" ]; then
+      zenity --warning --text="$title\n\n$body" || true
+    else
+      zenity --warning --text="$title" || true
+    fi
+  else
+    if [ -n "$body" ]; then
+      printf 'WARN: %s\n%s\n' "$title" "$body" >&2
+    else
+      printf 'WARN: %s\n' "$title" >&2
+    fi
+  fi
+}
 
-# Collect selections: prefer NAUTILUS_SCRIPT_SELECTED_FILE_PATHS, then ARGS, then URIs.
+if ! command -v 7zz >/dev/null 2>&1; then
+  notify "7zz not found" "Install the '7zip' package and retry."
+  exit 1
+fi
+
 declare -a SELECTIONS=()
 
 abs() {
@@ -38,12 +64,25 @@ PY
   done
 fi
 
-[ "${#SELECTIONS[@]}" -gt 0 ] || { echo "No files selected."; exit 1; }
+if [ "${#SELECTIONS[@]}" -eq 0 ]; then
+  notify "No files selected" "Invoke from Nautilus Scripts with one or more .7z files."
+  exit 1
+fi
 
 for f in "${SELECTIONS[@]}"; do
-  [ -f "$f" ] || { echo "Skipping non-file: $f" >&2; continue; }
+  if [ ! -f "$f" ]; then
+    notify "Skipping non-file" "$f"
+    continue
+  fi
   dir="$(dirname "$f")"
   base="$(basename "$f")"
-  ( cd "$dir" && 7zz x -y "$base" )
+  if ! out=$(cd "$dir" && 7zz x -y "$base" 2>&1); then
+    msg="$(printf '%s' "$out" | head -n 12)"
+    notify "Extraction failed" "$base\n\n$msg"
+    continue
+  fi
+  if printf '%s' "$out" | grep -q -F "No files to process"; then
+    notify "No files extracted" "$base\n\n7-Zip reported: No files to process."
+    continue
+  fi
 done
-

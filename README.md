@@ -1,18 +1,21 @@
 # Nautilus “Extract with 7-Zip (upstream)”
 
-A minimal Nautilus script that forces `.7z` extraction via **upstream 7-Zip (`7zz`)** instead of the GNOME stack (**Nautilus → gnome-autoar → libarchive**).
+A minimal Nautilus script that forces `.7z` extraction via **upstream 7-Zip (`7zz`)** instead of the GNOME stack (**Nautilus → gnome-autoar → libarchive**). It also shows a **GNOME desktop notification** if extraction fails (via `notify-send`), with a `zenity`/STDERR fallback.
 
 ## Why this exists
 
-On GNOME 48 / Arch (libarchive 3.8.1-1), some `.7z` archives that use filters like **BCJ PPC** (e.g., *emukidid’s swiss-gc releases*) fail with a libarchive CRC error in Nautilus/File-Roller even though upstream 7-Zip reports `Everything is Ok` and extracts cleanly. This script bypasses libarchive entirely by invoking `7zz` directly.
+On GNOME 48 / Arch (libarchive 3.8.1-1), some `.7z` archives that use filters like **BCJ PPC** (e.g., *emukidid’s swiss-gc releases*) fail with a libarchive CRC error in Nautilus/File-Roller even though upstream 7-Zip reports `Everything is Ok` and extracts cleanly. This script bypasses libarchive entirely by invoking `7zz` directly and reports errors via native notifications.
 
 ## Requirements
 
-- Arch/other Linux with **7-Zip** installed:
+- Upstream **7-Zip**:
   ```bash
   sudo pacman -S --needed 7zip
-  # (Debian/Ubuntu: sudo apt install 7zip)
+  # Debian/Ubuntu: sudo apt install 7zip
   ```
+- GNOME notifications (optional but recommended):  
+  Arch: `sudo pacman -S libnotify` (provides `notify-send`)  
+  Debian/Ubuntu: `sudo apt install libnotify-bin`
 
 ## Install
 
@@ -22,7 +25,7 @@ On GNOME 48 / Arch (libarchive 3.8.1-1), some `.7z` archives that use filters li
    cd nautilus-7zz-extract
    ```
 
-2. Create the Nautilus scripts directory if it doesn’t exist:
+2. Create the Nautilus scripts directory:
    ```bash
    mkdir -p ~/.local/share/nautilus/scripts
    ```
@@ -38,8 +41,5 @@ On GNOME 48 / Arch (libarchive 3.8.1-1), some `.7z` archives that use filters li
 ## Behavior
 
 - Extracts into the **archive’s own directory** using the archive’s **native paths** (no `_extracted` suffix).
-- Works with multi-selection; each archive is handled adjacent to itself.
-
-## Why not File-Roller/Nautilus?
-
-GNOME’s extraction path uses libarchive, which currently fails to extract certain `.7z` archives (notably PPC BCJ-filtered payloads) and throws a CRC error dialog. Using the upstream reference tool `7zz` avoids this decoder gap.
+- Multi-selection supported; each archive is extracted adjacent to itself.
+- On failure or “no files to process,” a **desktop notification** is shown with a short error excerpt.
